@@ -16,6 +16,7 @@
 - **Natural-language search** – find photos by describing them, e.g. `rclip "two parrots on a branch"`.
 - **Reverse / image-to-image search** – search by an example image from a local path or a URL.
 - **Combined & arithmetic queries** – mix and weight text and image queries, e.g. `rclip "2:golden retriever" + "./pool.jpg" - fruit`.
+- **Non-English queries** – search in your own language, e.g. `rclip "кошка на диване"`, with the optional `[translate]` extra.
 - **Local & private** – works fully offline; your photos never leave your computer.
 - **Wide format support** – `jpg`, `png`, `webp`, `tiff`, `gif`, and more, plus native HEIC on
   macOS/Windows and experimental RAW (`arw`, `cr2`, `dng`).
@@ -137,6 +138,30 @@ cd photos && rclip "./racing car.jpg" - "2:sports car" + "2:snow"
 
 If you want to see how these queries perform when executed on the 1.28 million images ImageNet-1k dataset, check out the demo on YouTube: https://www.youtube.com/watch?v=MsTgYdOpgcQ.
 
+### Can I search using a non-English query?
+
+**rclip**'s underlying AI model only understands English text, but you can search in another
+language (Russian, Japanese, etc.) by installing the optional `translate` extra:
+
+```bash
+pip install "rclip[translate]"
+```
+
+```bash
+cd photos && rclip "кошка на диване"
+```
+
+When this extra is installed, a query that isn't plain ASCII is automatically translated to
+English before the search runs, assuming your OS/locale language (e.g. Russian if your system is
+set to `ru_RU`) as the query's language; the first query in a given language downloads a small
+translation package (a one-time, offline-afterwards download). Without the extra, a query that
+looks non-English still runs (unmodified) but **rclip** prints a warning that results may be
+inaccurate, and suggests installing the extra.
+
+This works well for concrete queries like "cat on the couch", but idioms and figurative language
+can lose nuance in translation. Pass `--no-translate` to search with the literal query text and
+skip translation entirely.
+
 ### Which formats does **rclip** support?
 
 **rclip** always indexes the following image formats: `jpg`, `jpeg`, `png`, `webp`, `tiff`, `tif`, `bmp`, `gif`, `jp2`, `pnm`, `pbm`, `pgm`, and `ppm`.
@@ -222,6 +247,7 @@ Run `rclip --help` (or `rclip -h`) to see this list in your terminal. The positi
 | `--include-hidden` | Index dot-prefixed hidden files and directories (e.g. `.DS_Store`, `._IMG_1234.JPG`, `.Spotlight-V100`). Skipped by default since they are usually OS metadata rather than user files. |
 | `--experimental-raw-support` | Enable support for RAW images (`arw`, `cr2`, and `dng` are supported). |
 | `--max-image-megapixels` `MP` | Maximum size, in megapixels, an image may have to be indexed. Larger images are skipped to avoid running out of memory on huge or maliciously crafted images. Pass `none` to disable the limit. Default: chosen automatically based on the available memory. |
+| `--no-translate` | Disable auto-translation of non-English text queries to English. Only has an effect with the optional `pip install rclip[translate]` dependencies installed. |
 | `--version`, `-v` | Print the **rclip** version and exit. |
 | `--help`, `-h` | Show the help message and exit. |
 

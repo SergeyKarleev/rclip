@@ -321,12 +321,13 @@ def init_rclip(
   enable_raw_support: bool = False,
   max_image_pixels: helpers.MaxImagePixels = helpers.AUTO_MAX_IMAGE_PIXELS,
   include_hidden: bool = False,
+  enable_translate: bool = True,
 ):
   datadir = helpers.get_app_datadir()
   db_path = datadir / "db.sqlite3"
 
   database = db.DB(db_path, allow_vector_cache_reset=not no_indexing)
-  model_instance = model.Model()
+  model_instance = model.Model(enable_translate=enable_translate)
   model_instance.ensure_downloaded()
   rclip = RClip(
     model_instance=model_instance,
@@ -386,6 +387,7 @@ def main():
     args.experimental_raw_support,
     args.max_image_megapixels,
     args.include_hidden,
+    not args.no_translate,
   )
 
   try:

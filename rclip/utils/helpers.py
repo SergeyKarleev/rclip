@@ -356,6 +356,13 @@ def init_arg_parser() -> argparse.ArgumentParser:
     " avoid running out of memory on huge or maliciously crafted images;"
     ' pass "none" to disable the limit; default: chosen automatically based on available memory',
   )
+  parser.add_argument(
+    "--no-translate",
+    action="store_true",
+    default=False,
+    help="disables auto-translation of non-English text queries to English;"
+    ' only has an effect with the optional "pip install rclip[translate]" dependencies installed',
+  )
   return parser
 
 

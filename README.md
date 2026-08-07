@@ -141,26 +141,26 @@ If you want to see how these queries perform when executed on the 1.28 million i
 ### Can I search using a non-English query?
 
 **rclip**'s underlying AI model only understands English text, but you can search in another
-language (Russian, Japanese, etc.) by installing the optional `translate` extra:
+language (Russian, Japanese, etc.) with the optional `translate` extra installed. The first time,
+tell it what language you're typing in with `--lang`:
 
 ```bash
-pip install "rclip[translate]"
+cd photos && rclip "кошка на диване" --lang ru
 ```
 
-```bash
-cd photos && rclip "кошка на диване"
-```
+`--lang` downloads a small translation package for that language (a one-time, offline-afterwards
+download) and translates the query to English before the search runs. If you don't remember the
+code, pass `--lang` with no value to use your system locale's language instead (e.g. `ru` on a
+system set to `ru_RU`); if the code doesn't match any available package, **rclip** suggests close
+matches, e.g. `no translation package found for language "rue"; did you mean: ru, ur, uk?`.
 
-When this extra is installed, a query that isn't plain ASCII is automatically translated to
-English before the search runs, assuming your OS/locale language (e.g. Russian if your system is
-set to `ru_RU`) as the query's language; the first query in a given language downloads a small
-translation package (a one-time, offline-afterwards download). Without the extra, a query that
-looks non-English still runs (unmodified) but **rclip** prints a warning that results may be
-inaccurate, and suggests installing the extra.
+Once a language's package is installed, you don't need `--lang` again: later queries that aren't
+plain ASCII are auto-translated based on your system locale, as long as that locale's language
+already has a package installed. If it doesn't, the query just runs as-is (no download, no
+warning) -- repeat it with `--lang` once to install the package.
 
 This works well for concrete queries like "cat on the couch", but idioms and figurative language
-can lose nuance in translation. Pass `--no-translate` to search with the literal query text and
-skip translation entirely.
+can lose nuance in translation.
 
 ### Which formats does **rclip** support?
 
@@ -247,7 +247,7 @@ Run `rclip --help` (or `rclip -h`) to see this list in your terminal. The positi
 | `--include-hidden` | Index dot-prefixed hidden files and directories (e.g. `.DS_Store`, `._IMG_1234.JPG`, `.Spotlight-V100`). Skipped by default since they are usually OS metadata rather than user files. |
 | `--experimental-raw-support` | Enable support for RAW images (`arw`, `cr2`, and `dng` are supported). |
 | `--max-image-megapixels` `MP` | Maximum size, in megapixels, an image may have to be indexed. Larger images are skipped to avoid running out of memory on huge or maliciously crafted images. Pass `none` to disable the limit. Default: chosen automatically based on the available memory. |
-| `--no-translate` | Disable auto-translation of non-English text queries to English. Only has an effect with the optional `pip install rclip[translate]` dependencies installed. |
+| `--lang` `CODE` | Translate this query to English assuming it's written in `CODE` (ISO 639-1, e.g. `ru`), downloading that language's translation package if needed. Bare `--lang` (no `CODE`) uses your system locale's language. Requires the optional `translate` extra. |
 | `--version`, `-v` | Print the **rclip** version and exit. |
 | `--help`, `-h` | Show the help message and exit. |
 

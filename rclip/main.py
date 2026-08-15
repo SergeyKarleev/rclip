@@ -238,7 +238,7 @@ class RClip:
       pbar.update()
 
       image = self._db.get_image(filepath=filepath)
-      if image and is_image_meta_equal(image, meta):
+      if image and not image["deleted"] and is_image_meta_equal(image, meta):
         self._db.remove_indexing_flag(filepath, commit=False)
         continue
 

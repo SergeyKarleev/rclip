@@ -335,6 +335,7 @@ def init_arg_parser() -> argparse.ArgumentParser:
   )
   parser.add_argument(
     "--include-hidden",
+    "-i",
     action="store_true",
     default=False,
     help="index dot-prefixed hidden files and directories"

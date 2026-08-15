@@ -155,10 +155,11 @@ def ensure_language_installed(lang: str) -> None:
 
 
 def _as_sentence(text: str) -> str:
-  """argos-translate's small NMT models are trained on punctuated sentences and badly mangle bare
-  noun phrases (e.g. "чёрный кот ночью" -> "blackcat", dropping "at night" entirely) -- exactly the
-  kind of short phrase rclip queries usually are. Capitalizing and terminating the phrase like a
-  full sentence (e.g. "Чёрный кот ночью.") makes these translate completely and correctly."""
+  """argos-translate's small NMT models are trained on punctuated sentences and can mangle bare
+  noun phrases -- dropping or merging words -- which is exactly the kind of short phrase rclip
+  queries usually are. Capitalizing and terminating the phrase like a full sentence (e.g. turning
+  the query "gato negro de noche" into "Gato negro de noche." before translating) makes these
+  translate more reliably."""
   stripped = text.strip()
   if not stripped:
     return stripped
@@ -170,12 +171,16 @@ def _as_sentence(text: str) -> str:
 
 def translate_to_english(text: str, forced_lang: Optional[str] = None) -> str:
   """Translates a text query to English so it can be fed into rclip's English-only CLIP model.
-  forced_lang (set via "--lang") is used as the source language unconditionally; otherwise the
-  query is translated only when a package for the system locale's language is already installed
-  (from a previous "--lang" run), so a plain search never triggers a network call or download.
-  Returns the original text unchanged on ASCII/English input, missing optional dependencies, an
+  forced_lang (set via "--lang") is used as the source language unconditionally, even for
+  ASCII-only text -- many languages (German, Italian, French, ...) are frequently written without
+  any non-ASCII characters, and the user has already told us what language this is. Without
+  forced_lang, the query is translated only when a package for the system locale's language is
+  already installed (from a previous "--lang" run), so a plain search never triggers a network
+  call or download; ASCII text is also assumed to already be English in that case, since it can't
+  be told apart from a same-script foreign phrase without real language detection.
+  Returns the original text unchanged on English input, missing optional dependencies, an
   uninstalled language package, or any translation failure."""
-  if _is_ascii(text):
+  if forced_lang is None and _is_ascii(text):
     return text
   if not is_available():
     return text

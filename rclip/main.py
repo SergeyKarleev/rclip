@@ -382,13 +382,16 @@ def main():
   forced_lang = translate.resolve_forced_lang(args.lang)
   if args.lang is not None and forced_lang is None:
     print(
-      "rclip: --lang: could not detect a system locale language; pass a language code explicitly, e.g. --lang ru",
+      "rclip: --lang: could not detect a system locale language; pass a language code explicitly, e.g. --lang es",
       file=sys.stderr,
     )
     sys.exit(1)
-  if forced_lang is not None:
+  if forced_lang is not None and forced_lang != "en":
     if not translate.is_available():
-      print('rclip: --lang requires the optional "translate" extra to be installed', file=sys.stderr)
+      print(
+        'rclip: --lang requires the optional "translate" extra; run \'pip install "rclip[translate]"\' to install it',
+        file=sys.stderr,
+      )
       sys.exit(1)
     try:
       translate.ensure_language_installed(forced_lang)

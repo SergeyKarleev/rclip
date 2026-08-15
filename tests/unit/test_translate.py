@@ -39,13 +39,13 @@ def _install_fake_argostranslate_translate(
 
 
 def test_as_sentence_capitalizes_and_adds_period():
-  assert translate_module._as_sentence("чёрный кот ночью") == "Чёрный кот ночью."
+  assert translate_module._as_sentence("gato negro de noche") == "Gato negro de noche."
 
 
 def test_as_sentence_does_not_double_punctuate():
-  assert translate_module._as_sentence("чёрный кот ночью?") == "Чёрный кот ночью?"
-  assert translate_module._as_sentence("чёрный кот ночью!") == "Чёрный кот ночью!"
-  assert translate_module._as_sentence("чёрный кот ночью.") == "Чёрный кот ночью."
+  assert translate_module._as_sentence("gato negro de noche?") == "Gato negro de noche?"
+  assert translate_module._as_sentence("gato negro de noche!") == "Gato negro de noche!"
+  assert translate_module._as_sentence("gato negro de noche.") == "Gato negro de noche."
 
 
 def test_as_sentence_empty_string_stays_empty():
@@ -56,22 +56,22 @@ def test_is_ascii_true_for_english():
   assert translate_module._is_ascii("cat on the couch") is True
 
 
-def test_is_ascii_false_for_cyrillic():
-  assert translate_module._is_ascii("кошка на диване") is False
+def test_is_ascii_false_for_non_ascii_text():
+  assert translate_module._is_ascii("un gato en el sofá") is False
 
 
 def test_get_system_language_reads_lang_env_var(monkeypatch: pytest.MonkeyPatch):
   monkeypatch.delenv("LANGUAGE", raising=False)
   monkeypatch.delenv("LC_ALL", raising=False)
   monkeypatch.delenv("LC_MESSAGES", raising=False)
-  monkeypatch.setenv("LANG", "ru_RU.UTF-8")
+  monkeypatch.setenv("LANG", "es_ES.UTF-8")
 
-  assert translate_module._get_system_language() == "ru"
+  assert translate_module._get_system_language() == "es"
 
 
 def test_get_system_language_prefers_language_env_var(monkeypatch: pytest.MonkeyPatch):
   monkeypatch.setenv("LANGUAGE", "fr:en")
-  monkeypatch.setenv("LANG", "ru_RU.UTF-8")
+  monkeypatch.setenv("LANG", "es_ES.UTF-8")
 
   assert translate_module._get_system_language() == "fr"
 
@@ -107,13 +107,13 @@ def test_resolve_forced_lang_none_when_flag_absent():
 
 
 def test_resolve_forced_lang_uses_system_language_when_bare(monkeypatch: pytest.MonkeyPatch):
-  monkeypatch.setattr(translate_module, "_get_system_language", lambda: "ru")
+  monkeypatch.setattr(translate_module, "_get_system_language", lambda: "es")
 
-  assert translate_module.resolve_forced_lang("") == "ru"
+  assert translate_module.resolve_forced_lang("") == "es"
 
 
 def test_resolve_forced_lang_passes_through_explicit_code():
-  assert translate_module.resolve_forced_lang("ru") == "ru"
+  assert translate_module.resolve_forced_lang("es") == "es"
 
 
 def test_is_available_false_when_libs_not_installed(monkeypatch: pytest.MonkeyPatch):
@@ -136,14 +136,14 @@ def test_translate_to_english_noop_for_ascii_text():
 def test_translate_to_english_noop_when_libs_missing(monkeypatch: pytest.MonkeyPatch):
   monkeypatch.setattr(translate_module, "is_available", lambda: False)
 
-  result = translate_module.translate_to_english("кошка на диване")
+  result = translate_module.translate_to_english("un gato en el sofá")
 
-  assert result == "кошка на диване"
+  assert result == "un gato en el sofá"
 
 
 def test_translate_to_english_uses_system_language_without_forced_lang(monkeypatch: pytest.MonkeyPatch):
   monkeypatch.setattr(translate_module, "is_available", lambda: True)
-  monkeypatch.setattr(translate_module, "_get_system_language", lambda: "ru")
+  monkeypatch.setattr(translate_module, "_get_system_language", lambda: "es")
   monkeypatch.setattr(translate_module, "_has_installed_package", lambda _lang: True)
 
   calls: list[tuple[str, str, str]] = []
@@ -154,18 +154,18 @@ def test_translate_to_english_uses_system_language_without_forced_lang(monkeypat
 
   _install_fake_argostranslate_translate(monkeypatch, fake_translate)
 
-  result = translate_module.translate_to_english("кошка на диване")
+  result = translate_module.translate_to_english("un gato en el sofá")
 
   assert result == "cat on the couch"
   # the query is turned into a full sentence before translation (see _as_sentence)
-  assert calls == [("Кошка на диване.", "ru", "en")]
+  assert calls == [("Un gato en el sofá.", "es", "en")]
 
 
 def test_translate_to_english_skips_translation_when_system_language_package_not_installed(
   monkeypatch: pytest.MonkeyPatch,
 ):
   monkeypatch.setattr(translate_module, "is_available", lambda: True)
-  monkeypatch.setattr(translate_module, "_get_system_language", lambda: "ru")
+  monkeypatch.setattr(translate_module, "_get_system_language", lambda: "es")
   monkeypatch.setattr(translate_module, "_has_installed_package", lambda _lang: False)
 
   network_calls: list[None] = []
@@ -174,10 +174,10 @@ def test_translate_to_english_skips_translation_when_system_language_package_not
     update_package_index=lambda: network_calls.append(None),
   )
 
-  result = translate_module.translate_to_english("кошка на диване")
+  result = translate_module.translate_to_english("un gato en el sofá")
 
   # without --lang, a query in a not-yet-installed language never triggers a download attempt
-  assert result == "кошка на диване"
+  assert result == "un gato en el sofá"
   assert network_calls == []
 
 
@@ -200,13 +200,34 @@ def test_translate_to_english_forced_lang_overrides_system_language(monkeypatch:
   assert calls == [("Käse.", "de", "en")]
 
 
+def test_translate_to_english_forced_lang_translates_ascii_text(monkeypatch: pytest.MonkeyPatch):
+  # regression test: German/Italian/French, etc. are frequently written with no non-ASCII
+  # characters at all (e.g. "Ein schwarzer Hund im Park"), so the ASCII shortcut must not
+  # short-circuit translation once the user has explicitly forced a source language via --lang.
+  monkeypatch.setattr(translate_module, "is_available", lambda: True)
+  monkeypatch.setattr(translate_module, "_has_installed_package", lambda lang: lang == "de")
+
+  calls: list[tuple[str, str, str]] = []
+
+  def fake_translate(text: str, from_code: str, to_code: str) -> str:
+    calls.append((text, from_code, to_code))
+    return "a black dog in the park"
+
+  _install_fake_argostranslate_translate(monkeypatch, fake_translate)
+
+  result = translate_module.translate_to_english("Ein schwarzer Hund im Park", forced_lang="de")
+
+  assert result == "a black dog in the park"
+  assert calls == [("Ein schwarzer Hund im Park.", "de", "en")]
+
+
 def test_translate_to_english_returns_unchanged_when_no_system_language(monkeypatch: pytest.MonkeyPatch):
   monkeypatch.setattr(translate_module, "is_available", lambda: True)
   monkeypatch.setattr(translate_module, "_get_system_language", lambda: None)
 
-  result = translate_module.translate_to_english("кошка на диване")
+  result = translate_module.translate_to_english("un gato en el sofá")
 
-  assert result == "кошка на диване"
+  assert result == "un gato en el sofá"
 
 
 def test_translate_to_english_falls_back_on_translation_error(monkeypatch: pytest.MonkeyPatch):
@@ -218,35 +239,35 @@ def test_translate_to_english_falls_back_on_translation_error(monkeypatch: pytes
 
   _install_fake_argostranslate_translate(monkeypatch, raising_translate)
 
-  result = translate_module.translate_to_english("кошка на диване", forced_lang="ru")
+  result = translate_module.translate_to_english("un gato en el sofá", forced_lang="es")
 
-  assert result == "кошка на диване"
+  assert result == "un gato en el sofá"
 
 
 def test_has_installed_package_caches_positive_result(monkeypatch: pytest.MonkeyPatch):
   monkeypatch.setattr(translate_module, "is_available", lambda: True)
-  fake_package = types.SimpleNamespace(from_code="ru", to_code="en")
+  fake_package = types.SimpleNamespace(from_code="es", to_code="en")
   lookups: list[None] = []
   _install_fake_argostranslate_package(
     monkeypatch,
     get_installed_packages=lambda: lookups.append(None) or [fake_package],
   )
 
-  assert translate_module._has_installed_package("ru") is True
-  assert translate_module._has_installed_package("ru") is True
+  assert translate_module._has_installed_package("es") is True
+  assert translate_module._has_installed_package("es") is True
   assert len(lookups) == 1
-  assert "ru" in translate_module._installed_source_languages
+  assert "es" in translate_module._installed_source_languages
 
 
 def test_has_installed_package_false_when_not_installed(monkeypatch: pytest.MonkeyPatch):
   monkeypatch.setattr(translate_module, "is_available", lambda: True)
   _install_fake_argostranslate_package(monkeypatch, get_installed_packages=lambda: [])
 
-  assert translate_module._has_installed_package("ru") is False
+  assert translate_module._has_installed_package("es") is False
 
 
 def test_ensure_language_installed_skips_download_when_already_installed(monkeypatch: pytest.MonkeyPatch):
-  fake_package = types.SimpleNamespace(from_code="ru", to_code="en")
+  fake_package = types.SimpleNamespace(from_code="es", to_code="en")
   update_calls: list[None] = []
   monkeypatch.setattr(translate_module, "is_available", lambda: True)
   _install_fake_argostranslate_package(
@@ -255,14 +276,14 @@ def test_ensure_language_installed_skips_download_when_already_installed(monkeyp
     update_package_index=lambda: update_calls.append(None),
   )
 
-  translate_module.ensure_language_installed("ru")
+  translate_module.ensure_language_installed("es")
 
   assert update_calls == []
-  assert "ru" in translate_module._installed_source_languages
+  assert "es" in translate_module._installed_source_languages
 
 
 def test_ensure_language_installed_downloads_missing_package(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
-  fake_package = types.SimpleNamespace(from_code="ru", to_code="en", links=["https://example.com/ru_en.argosmodel"])
+  fake_package = types.SimpleNamespace(from_code="es", to_code="en", links=["https://example.com/es_en.argosmodel"])
   install_calls: list[str] = []
   download_calls: list[tuple[str, str]] = []
 
@@ -284,31 +305,31 @@ def test_ensure_language_installed_downloads_missing_package(monkeypatch: pytest
     lambda url, src_lang: download_calls.append((url, src_lang)) or fake_downloaded_path,
   )
 
-  translate_module.ensure_language_installed("ru")
+  translate_module.ensure_language_installed("es")
 
-  assert download_calls == [("https://example.com/ru_en.argosmodel", "ru")]
+  assert download_calls == [("https://example.com/es_en.argosmodel", "es")]
   assert install_calls == [fake_downloaded_path]
-  assert "ru" in translate_module._installed_source_languages
+  assert "es" in translate_module._installed_source_languages
   assert not os.path.exists(fake_downloaded_path)  # temp download file is cleaned up after install
 
 
 def test_ensure_language_installed_raises_with_suggestions_for_unknown_code(monkeypatch: pytest.MonkeyPatch):
-  ru_package = types.SimpleNamespace(from_code="ru", to_code="en", links=["https://example.com/ru_en.argosmodel"])
-  be_package = types.SimpleNamespace(from_code="be", to_code="en", links=["https://example.com/be_en.argosmodel"])
+  es_package = types.SimpleNamespace(from_code="es", to_code="en", links=["https://example.com/es_en.argosmodel"])
+  de_package = types.SimpleNamespace(from_code="de", to_code="en", links=["https://example.com/de_en.argosmodel"])
   monkeypatch.setattr(translate_module, "is_available", lambda: True)
   _install_fake_argostranslate_package(
     monkeypatch,
     get_installed_packages=lambda: [],
     update_package_index=lambda: None,
-    get_available_packages=lambda: [ru_package, be_package],
+    get_available_packages=lambda: [es_package, de_package],
   )
 
   with pytest.raises(translate_module.LanguagePackageError) as exc_info:
-    translate_module.ensure_language_installed("rue")
+    translate_module.ensure_language_installed("fs")
 
   message = str(exc_info.value)
-  assert "rue" in message
-  assert "ru" in message
+  assert "fs" in message
+  assert "es" in message
 
 
 def test_ensure_language_installed_raises_when_index_unreachable(monkeypatch: pytest.MonkeyPatch):
@@ -324,4 +345,4 @@ def test_ensure_language_installed_raises_when_index_unreachable(monkeypatch: py
   )
 
   with pytest.raises(translate_module.LanguagePackageError):
-    translate_module.ensure_language_installed("ru")
+    translate_module.ensure_language_installed("es")

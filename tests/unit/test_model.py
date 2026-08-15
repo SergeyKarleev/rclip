@@ -531,9 +531,9 @@ def test_compute_features_for_queries_translates_phrase_queries(monkeypatch: pyt
   text_calls = _stub_compute_text_features(monkeypatch)
   monkeypatch.setattr(model_module.translate, "translate_to_english", lambda query, _forced_lang: f"[en] {query}")
 
-  Model().compute_features_for_queries(["кошка на диване"])
+  Model().compute_features_for_queries(["un gato en el sofá"])
 
-  assert text_calls == [["[en] кошка на диване"]]
+  assert text_calls == [["[en] un gato en el sofá"]]
 
 
 def test_compute_features_for_queries_passes_forced_lang_to_translator(monkeypatch: pytest.MonkeyPatch):
@@ -545,16 +545,16 @@ def test_compute_features_for_queries_passes_forced_lang_to_translator(monkeypat
     lambda query, forced_lang: calls.append((query, forced_lang)) or query,
   )
 
-  Model(forced_lang="ru").compute_features_for_queries(["кошка на диване"])
+  Model(forced_lang="es").compute_features_for_queries(["un gato en el sofá"])
 
-  assert calls == [("кошка на диване", "ru")]
-  assert text_calls == [["кошка на диване"]]
+  assert calls == [("un gato en el sofá", "es")]
+  assert text_calls == [["un gato en el sofá"]]
 
 
 def test_compute_features_for_queries_does_not_translate_file_path_queries(
   monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ):
-  image_path = tmp_path / "кот.jpg"
+  image_path = tmp_path / "gato.jpg"
   Image.new("RGB", (4, 4), color="red").save(image_path)
 
   translate_calls: list[str] = []
@@ -591,7 +591,7 @@ def test_compute_features_for_queries_does_not_translate_url_queries(monkeypatch
     model_module.helpers, "download_image", lambda url, trusted=False: Image.new("RGB", (4, 4), color="red")
   )
 
-  Model().compute_features_for_queries(["https://example.com/кот.jpg"])
+  Model().compute_features_for_queries(["https://example.com/gato.jpg"])
 
   # the URL query must never reach the translator, only phrase queries do
   assert translate_calls == []

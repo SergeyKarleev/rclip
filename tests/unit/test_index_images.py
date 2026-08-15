@@ -152,6 +152,68 @@ def test_rename_reuses_vector_without_recomputing(monkeypatch):
     database.close()
 
 
+def test_deleted_image_gets_reindexed_when_unchanged(tmp_path: Path):
+  # Reproduces the --include-hidden bug: a hidden file gets indexed, then a later run without
+  # --include-hidden marks it "deleted" because the walk no longer visits it. If the file itself
+  # never changed, is_image_meta_equal must not short-circuit the rescan, or the file stays
+  # "deleted" forever even after --include-hidden is passed again.
+  photo = tmp_path / "photo.jpg"
+  photo.write_bytes(b"fake image bytes")
+  stat = photo.stat()
+
+  database = DB(tmp_path / "test.db")
+  database.upsert_image(
+    NewImage(
+      filepath=str(photo),
+      modified_at=stat.st_mtime,
+      size=stat.st_size,
+      vector=b"\x00\x00\x00\x00",
+      hash="somehash",
+    )
+  )
+  # simulate a prior run that flagged this file as deleted (e.g. it was skipped that time)
+  database._con.execute("UPDATE images SET deleted = 1 WHERE filepath = ?", (str(photo),))
+  database.commit()
+
+  rclip = _make_rclip(Mock(), database)
+  try:
+    to_index = list(rclip._iter_images_to_index(str(tmp_path), Mock()))
+  finally:
+    rclip.close()
+    database.close()
+
+  # the file's mtime/size never changed, but since it's marked deleted it must be re-yielded
+  assert [path for path, _meta in to_index] == [str(photo)]
+
+
+def test_unchanged_non_deleted_image_is_skipped(tmp_path: Path):
+  photo = tmp_path / "photo.jpg"
+  photo.write_bytes(b"fake image bytes")
+  stat = photo.stat()
+
+  database = DB(tmp_path / "test.db")
+  database.upsert_image(
+    NewImage(
+      filepath=str(photo),
+      modified_at=stat.st_mtime,
+      size=stat.st_size,
+      vector=b"\x00\x00\x00\x00",
+      hash="somehash",
+    )
+  )
+  database.commit()
+
+  rclip = _make_rclip(Mock(), database)
+  try:
+    to_index = list(rclip._iter_images_to_index(str(tmp_path), Mock()))
+  finally:
+    rclip.close()
+    database.close()
+
+  # unchanged and not deleted -> already up to date, nothing to (re)index
+  assert to_index == []
+
+
 def test_same_hash_different_size_reindexes(monkeypatch):
   monkeypatch.setattr(helpers, "_ensure_image_loading_configured", lambda: None)
   monkeypatch.setattr(helpers, "read_image", lambda path: Image.new("RGB", (1, 1)))

@@ -1,31 +1,18 @@
+import difflib
 import os
-import re
 import sys
 from pathlib import Path
 from typing import Optional, Set
 
-# fraction of non-ASCII characters above which a query is treated as "probably not English",
-# used only as a fallback when argostranslate/langdetect aren't installed to detect properly.
-NON_ENGLISH_ASCII_THRESHOLD = 0.3
 
-# ISO 639 codes of languages written in Cyrillic script, for which the system-locale shortcut in
-# detect_language() below is trusted -- but only once the query text is confirmed Cyrillic too, so
-# a Russian-locale system doesn't mistranslate e.g. Japanese/Korean queries as if they were Russian.
-_CYRILLIC_LOCALE_LANGUAGES = {"ru", "uk", "be", "bg", "sr", "mk", "kk", "ky", "tg", "mn"}
-_CYRILLIC_RE = re.compile("[Ѐ-ӿ]")
-
-
-def _is_mostly_cyrillic(text: str) -> bool:
-  letters = [char for char in text if char.isalpha()]
-  if not letters:
-    return False
-  cyrillic = sum(1 for char in letters if _CYRILLIC_RE.match(char))
-  return cyrillic / len(letters) > 0.5
+class LanguagePackageError(Exception):
+  """Raised by ensure_language_installed() when the requested language package can't be
+  obtained; str(error) is a user-facing message, including "did you mean" suggestions when the
+  language code doesn't match any package available in the index."""
 
 
 _translate_libs_available: Optional[bool] = None
 _installed_source_languages: Set[str] = set()
-_warned_missing_extra = False
 
 
 def is_available() -> bool:
@@ -34,22 +21,11 @@ def is_available() -> bool:
     try:
       import argostranslate.package  # noqa: F401
       import argostranslate.translate  # noqa: F401
-      import langdetect  # noqa: F401
 
       _translate_libs_available = True
     except ImportError:
       _translate_libs_available = False
   return _translate_libs_available
-
-
-def looks_non_english(text: str) -> bool:
-  """Dependency-free heuristic used only when argostranslate/langdetect aren't installed, so we
-  can still warn the user that a query looks non-English instead of silently searching with it."""
-  stripped = text.strip()
-  if not stripped:
-    return False
-  non_ascii = sum(1 for char in stripped if ord(char) > 127)
-  return non_ascii / len(stripped) > NON_ENGLISH_ASCII_THRESHOLD
 
 
 def _is_ascii(text: str) -> bool:
@@ -76,29 +52,47 @@ def _get_system_language() -> Optional[str]:
   return raw.split(":")[0].split(".")[0].split("_")[0].lower() or None
 
 
-def detect_language(text: str) -> Optional[str]:
-  # pure-ASCII text can't be non-English script, so assume English without a network round-trip.
-  if _is_ascii(text):
-    return "en"
+def resolve_forced_lang(raw: Optional[str]) -> Optional[str]:
+  """Resolves the raw "--lang" CLI value. Absent (None) stays None -- queries then only translate
+  when a package for the system locale's language happens to already be installed. A bare
+  "--lang" (raw == "") resolves to the system locale's language, so the caller can eagerly
+  install it. An explicit code (raw == "ru") passes through unchanged."""
+  if raw is None:
+    return None
+  if raw == "":
+    return _get_system_language()
+  return raw
 
-  # langdetect is unreliable per-word on Cyrillic script (e.g. "кошка" -> "mk" at ~100%
-  # confidence), so for Cyrillic text the user's own OS/locale language is trusted instead -- a
-  # much stronger signal for "what language does this person type in" than guessing from a short
-  # piece of text. This only kicks in when the text is actually Cyrillic, so e.g. a Japanese or
-  # Korean query on a Russian-locale system still goes through real detection below instead of
-  # being misdetected as Russian.
-  system_lang = _get_system_language()
-  if system_lang in _CYRILLIC_LOCALE_LANGUAGES and _is_mostly_cyrillic(text):
-    return system_lang
 
+def _has_installed_package(lang: str) -> bool:
+  if lang in _installed_source_languages:
+    return True
   if not is_available():
-    return None
-  from langdetect import detect
+    return False
 
+  import argostranslate.package
+
+  installed = any(
+    package.from_code == lang and package.to_code == "en" for package in argostranslate.package.get_installed_packages()
+  )
+  if installed:
+    _installed_source_languages.add(lang)
+  return installed
+
+
+def _update_package_index() -> None:
+  import socket
+
+  import argostranslate.package
+
+  # argostranslate.package.update_package_index() calls urllib.request.urlopen() with no
+  # timeout, so a slow/unreachable index host hangs this call forever with no feedback.
+  previous_timeout = socket.getdefaulttimeout()
+  socket.setdefaulttimeout(15)
   try:
-    return detect(text)
-  except Exception:
-    return None
+    argostranslate.package.update_package_index()
+  finally:
+    socket.setdefaulttimeout(previous_timeout)
 
 
 def _download_argos_package(url: str, src_lang: str) -> Path:
@@ -128,54 +122,36 @@ def _download_argos_package(url: str, src_lang: str) -> Path:
   return tmp_path
 
 
-def _ensure_package_installed(src_lang: str) -> bool:
-  if src_lang in _installed_source_languages:
-    return True
+def ensure_language_installed(lang: str) -> None:
+  """Downloads and installs the lang -> "en" argos-translate package, unless it's installed
+  already. Raises LanguagePackageError -- with "did you mean" suggestions when lang doesn't match
+  any package in the index -- if the package can't be obtained."""
+  if _has_installed_package(lang):
+    return
 
   import argostranslate.package
 
-  already_installed = any(
-    package.from_code == src_lang and package.to_code == "en"
-    for package in argostranslate.package.get_installed_packages()
-  )
-  if already_installed:
-    _installed_source_languages.add(src_lang)
-    return True
-
+  print(f'rclip: fetching translation package index for "{lang}"...', file=sys.stderr)
   try:
-    argostranslate.package.update_package_index()
-    available_package = next(
-      (
-        candidate
-        for candidate in argostranslate.package.get_available_packages()
-        if candidate.from_code == src_lang and candidate.to_code == "en"
-      ),
-      None,
-    )
-    if available_package is None or not available_package.links:
-      return False
+    _update_package_index()
+  except Exception as error:
+    raise LanguagePackageError(f'rclip: could not reach the translation package index: {error}') from error
 
-    tmp_path = _download_argos_package(available_package.links[0], src_lang)
-    try:
-      argostranslate.package.install_from_path(tmp_path)
-    finally:
-      os.remove(tmp_path)
-    _installed_source_languages.add(src_lang)
-    return True
-  except Exception:
-    return False
+  en_targets = [package for package in argostranslate.package.get_available_packages() if package.to_code == "en"]
+  available_package = next((package for package in en_targets if package.from_code == lang), None)
 
+  if available_package is None or not available_package.links:
+    known_codes = sorted({package.from_code for package in en_targets})
+    suggestions = difflib.get_close_matches(lang, known_codes, n=3, cutoff=0.4)
+    hint = f'; did you mean: {", ".join(suggestions)}?' if suggestions else ""
+    raise LanguagePackageError(f'rclip: no translation package found for language "{lang}"{hint}')
 
-def _warn_missing_extra() -> None:
-  global _warned_missing_extra
-  if _warned_missing_extra:
-    return
-  _warned_missing_extra = True
-  print(
-    "rclip: this query doesn't look like English; search may be inaccurate.\n"
-    '       run "pip install rclip[translate]" to auto-translate non-English queries.',
-    file=sys.stderr,
-  )
+  tmp_path = _download_argos_package(available_package.links[0], lang)
+  try:
+    argostranslate.package.install_from_path(tmp_path)
+  finally:
+    os.remove(tmp_path)
+  _installed_source_languages.add(lang)
 
 
 def _as_sentence(text: str) -> str:
@@ -192,24 +168,23 @@ def _as_sentence(text: str) -> str:
   return sentence
 
 
-def translate_to_english(text: str) -> str:
+def translate_to_english(text: str, forced_lang: Optional[str] = None) -> str:
   """Translates a text query to English so it can be fed into rclip's English-only CLIP model.
-  Returns the original text unchanged on English input, undetectable language, missing optional
-  dependencies, or any translation failure (e.g. no internet to fetch a language package)."""
+  forced_lang (set via "--lang") is used as the source language unconditionally; otherwise the
+  query is translated only when a package for the system locale's language is already installed
+  (from a previous "--lang" run), so a plain search never triggers a network call or download.
+  Returns the original text unchanged on ASCII/English input, missing optional dependencies, an
+  uninstalled language package, or any translation failure."""
+  if _is_ascii(text):
+    return text
   if not is_available():
-    if looks_non_english(text):
-      _warn_missing_extra()
     return text
 
-  src_lang = detect_language(text)
-  if src_lang is None or src_lang == "en":
+  src_lang = forced_lang or _get_system_language()
+  if not src_lang or src_lang == "en":
     return text
 
-  if not _ensure_package_installed(src_lang):
-    print(
-      f'rclip: could not get a translation package for "{src_lang}"; searching with the original text.',
-      file=sys.stderr,
-    )
+  if not _has_installed_package(src_lang):
     return text
 
   import argostranslate.translate

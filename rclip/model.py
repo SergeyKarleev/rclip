@@ -21,12 +21,12 @@ FeatureVector = npt.NDArray[np.float32]
 class Model:
   VECTOR_SIZE = 512
 
-  def __init__(self, enable_translate: bool = True):
+  def __init__(self, forced_lang: Optional[str] = None):
     self._session_text_var: Optional[Any] = None
     self._session_visual_var: Optional[Any] = None
     self._session_visual_index_var: Optional[Any] = None
     self._tokenizer_var: Optional[SimpleTokenizer] = None
-    self._enable_translate = enable_translate
+    self._forced_lang = forced_lang
 
   def ensure_downloaded(self) -> None:
     model_download.ensure_downloaded()
@@ -180,8 +180,7 @@ class Model:
 
     if phrases:
       phrase_multipliers, phrase_queries = zip(*phrases)
-      if self._enable_translate:
-        phrase_queries = [translate.translate_to_english(query) for query in phrase_queries]
+      phrase_queries = [translate.translate_to_english(query, self._forced_lang) for query in phrase_queries]
       phrase_multipliers_np = np.array(phrase_multipliers).reshape(-1, 1)
       text_features = np.add.reduce(self.compute_text_features([*phrase_queries]) * phrase_multipliers_np)
 

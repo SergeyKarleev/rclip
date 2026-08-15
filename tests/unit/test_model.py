@@ -529,25 +529,25 @@ def _stub_compute_text_features(monkeypatch: pytest.MonkeyPatch) -> list[list[st
 
 def test_compute_features_for_queries_translates_phrase_queries(monkeypatch: pytest.MonkeyPatch):
   text_calls = _stub_compute_text_features(monkeypatch)
-  monkeypatch.setattr(model_module.translate, "translate_to_english", lambda query: f"[en] {query}")
+  monkeypatch.setattr(model_module.translate, "translate_to_english", lambda query, _forced_lang: f"[en] {query}")
 
   Model().compute_features_for_queries(["кошка на диване"])
 
   assert text_calls == [["[en] кошка на диване"]]
 
 
-def test_compute_features_for_queries_skips_translation_when_disabled(monkeypatch: pytest.MonkeyPatch):
+def test_compute_features_for_queries_passes_forced_lang_to_translator(monkeypatch: pytest.MonkeyPatch):
   text_calls = _stub_compute_text_features(monkeypatch)
-  translate_calls: list[str] = []
+  calls: list[tuple[str, str | None]] = []
   monkeypatch.setattr(
     model_module.translate,
     "translate_to_english",
-    lambda query: translate_calls.append(query) or query,
+    lambda query, forced_lang: calls.append((query, forced_lang)) or query,
   )
 
-  Model(enable_translate=False).compute_features_for_queries(["кошка на диване"])
+  Model(forced_lang="ru").compute_features_for_queries(["кошка на диване"])
 
-  assert translate_calls == []
+  assert calls == [("кошка на диване", "ru")]
   assert text_calls == [["кошка на диване"]]
 
 
@@ -561,7 +561,7 @@ def test_compute_features_for_queries_does_not_translate_file_path_queries(
   monkeypatch.setattr(
     model_module.translate,
     "translate_to_english",
-    lambda query: translate_calls.append(query) or query,
+    lambda query, _forced_lang: translate_calls.append(query) or query,
   )
   monkeypatch.setattr(
     Model,
@@ -580,7 +580,7 @@ def test_compute_features_for_queries_does_not_translate_url_queries(monkeypatch
   monkeypatch.setattr(
     model_module.translate,
     "translate_to_english",
-    lambda query: translate_calls.append(query) or query,
+    lambda query, _forced_lang: translate_calls.append(query) or query,
   )
   monkeypatch.setattr(
     Model,
